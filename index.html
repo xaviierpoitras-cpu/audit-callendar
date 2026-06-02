@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audit Calendar</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Segoe UI, sans-serif; font-size: 12px; color: #1a1a1a; background: #fff; overflow-x: hidden; }
+
+/* ── Calendar ── */
+#calendar-view { padding: 10px; }
+.cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 4px; }
+.nav { display: flex; align-items: center; gap: 4px; }
+.nav button { background: #fff; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 18px; line-height: 1; padding: 1px 7px; color: #444; }
+.nav button:hover { background: #f0f0f0; }
+#mlbl { font-size: 13px; font-weight: 600; min-width: 120px; text-align: center; }
+.header-btns { display: flex; gap: 5px; }
+.btn-add { background: #185FA5; color: #fff; border: none; border-radius: 4px; padding: 5px 10px; font-size: 11px; cursor: pointer; }
+.btn-add:hover { background: #0C447C; }
+.btn-refresh { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 5px 8px; font-size: 11px; cursor: pointer; color: #666; }
+.btn-refresh:hover { background: #f0f0f0; }
+.day-headers { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 2px; }
+.day-headers div { text-align: center; font-size: 10px; color: #999; padding: 2px 0; }
+.day-headers .wk { color: #ccc; }
+#grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; position: relative; overflow: visible; }
+.cell { min-height: 68px; border: 0.5px solid #e8e8e8; border-radius: 4px; padding: 3px; background: #fff; overflow: visible; }
+.cell.dim { background: #fafafa; }
+.cell.dim .dnum { color: #d0d0d0; }
+.cell.now { border: 1.5px solid #185FA5; }
+.dnum { font-size: 10px; color: #bbb; margin-bottom: 2px; }
+.cell.now .dnum { color: #185FA5; font-weight: 700; }
+.entry { border-radius: 3px; padding: 3px 4px; margin-bottom: 2px; cursor: pointer; border-left: 2px solid; }
+.entry:hover { filter: brightness(0.95); }
+.co  { font-size: 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aud { font-size: 9px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding: 0 2px; }
+.bdg { font-size: 10px; padding: 2px 7px; border-radius: 10px; }
+.pl { background:#E6F1FB; color:#0C447C; }
+.ip { background:#FAEEDA; color:#633806; }
+.cp { background:#E1F5EE; color:#085041; }
+.oh { background:#F1EFE8; color:#2C2C2A; }
+.ca { background:#FCEBEB; color:#501313; }
+
+/* ── Tooltip ── */
+#tip {
+  position: absolute; z-index: 500; width: 220px; display: none;
+  background: #fff; border: 1px solid #ccc; border-radius: 8px;
+  padding: 11px; pointer-events: none;
+}
+.tn  { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+.tbd { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 10px; margin-bottom: 6px; }
+.tdv { height: 1px; background: #eee; margin: 5px 0; }
+.tr  { display: flex; gap: 6px; padding: 1px 0; }
+.tl  { font-size: 10px; color: #999; width: 82px; flex-shrink: 0; }
+.tv  { font-size: 10px; color: #1a1a1a; }
+.tcm { font-size: 10px; color: #999; font-style: italic; margin-top: 5px; padding-top: 5px; border-top: 1px solid #eee; }
+.tip-hint { font-size: 9px; color: #bbb; text-align: right; margin-top: 6px; }
+
+/* ── Form overlay ── */
+#form-view {
+  display: none;
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: #fff; overflow-y: auto; z-index: 200;
+  flex-direction: column;
+}
+#form-view.open { display: flex; }
+.form-header {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border-bottom: 1px solid #eee;
+  position: sticky; top: 0; background: #fff; z-index: 10;
+}
+.btn-back { background: none; border: none; cursor: pointer; font-size: 18px; color: #666; padding: 0 4px; line-height: 1; }
+.btn-back:hover { color: #1a1a1a; }
+#form-title { font-size: 14px; font-weight: 600; flex: 1; }
+.form-body { padding: 14px; flex: 1; }
+.field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.field label { font-size: 10px; color: #888; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.field input, .field select, .field textarea {
+  font-size: 12px; padding: 7px 9px; border: 1px solid #ddd;
+  border-radius: 5px; background: #fff; color: #1a1a1a; width: 100%;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  outline: none; border-color: #185FA5;
+}
+.field textarea { resize: vertical; }
+.form-footer {
+  padding: 12px 14px; border-top: 1px solid #eee;
+  display: flex; gap: 8px; justify-content: space-between; align-items: center;
+  position: sticky; bottom: 0; background: #fff;
+}
+.btn-save { background: #185FA5; color: #fff; border: none; border-radius: 5px; padding: 8px 20px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.btn-save:hover { background: #0C447C; }
+.btn-save:disabled { background: #aaa; cursor: default; }
+.btn-delete { background: #fff; color: #A32D2D; border: 1px solid #F09595; border-radius: 5px; padding: 8px 16px; font-size: 12px; cursor: pointer; display: none; }
+.btn-delete:hover { background: #FCEBEB; }
+#form-status { font-size: 11px; flex: 1; text-align: center; }
+.status-ok  { color: #085041; font-weight: 600; }
+.status-err { color: #A32D2D; }
+
+/* ── Loading overlay ── */
+#loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; display: flex; align-items: center; justify-content: center; z-index: 999; }
+.spinner { width: 24px; height: 24px; border: 2px solid #e5e5e5; border-top-color: #185FA5; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading"><div class="spinner"></div></div>
+
+<!-- Calendar view -->
+<div id="calendar-view" style="display:none">
+  <div class="cal-header">
+    <div class="nav">
+      <button onclick="prevMonth()">&#8249;</button>
+      <span id="mlbl"></span>
+      <button onclick="nextMonth()">&#8250;</button>
+    </div>
+    <div class="header-btns">
+      <button class="btn-refresh" onclick="load()" title="Refresh from Excel">&#8635;</button>
+      <button class="btn-add" onclick="openAdd()">+ Add audit</button>
+    </div>
+  </div>
+  <div class="day-headers">
+    <div>Mon</div><div>Tue</div><div>Wed</div>
+    <div>Thu</div><div>Fri</div>
+    <div class="wk">Sat</div><div class="wk">Sun</div>
+  </div>
+  <div id="grid"></div>
+  <div class="legend">
+    <span class="bdg pl">Planned</span>
+    <span class="bdg ip">In progress</span>
+    <span class="bdg cp">Completed</span>
+    <span class="bdg oh">On hold</span>
+    <span class="bdg ca">Cancelled</span>
+  </div>
+  <div id="tip"></div>
+</div>
+
+<!-- Form view (add / edit) -->
+<div id="form-view">
+  <div class="form-header">
+    <button class="btn-back" onclick="closeForm()" title="Back to calendar">&#8592;</button>
+    <span id="form-title">New audit</span>
+  </div>
+  <div class="form-body">
+    <div class="field"><label>Company *</label>
+      <input id="f-company" type="text" placeholder="Supplier Co."></div>
+    <div class="field"><label>Audit name</label>
+      <input id="f-name" type="text" placeholder="Annual QMS audit"></div>
+    <div class="field"><label>Date *</label>
+      <input id="f-date" type="date"></div>
+    <div class="field"><label>Auditor</label>
+      <input id="f-auditor" type="text" placeholder="J. Martin"></div>
+    <div class="field"><label>Supplier</label>
+      <input id="f-supplier" type="text"></div>
+    <div class="field"><label>Location</label>
+      <input id="f-location" type="text" placeholder="City, Country"></div>
+    <div class="field"><label>Direct / Indirect</label>
+      <select id="f-di">
+        <option value="Direct">Direct</option>
+        <option value="Indirect">Indirect</option>
+      </select></div>
+    <div class="field"><label>Lead team</label>
+      <input id="f-team" type="text"></div>
+    <div class="field"><label>A / RA</label>
+      <input id="f-ara" type="text"></div>
+    <div class="field"><label>CAR / PA / Q</label>
+      <input id="f-carpaq" type="text"></div>
+    <div class="field"><label>Status</label>
+      <select id="f-status">
+        <option value="planned">Planned</option>
+        <option value="inprogress">In progress</option>
+        <option value="completed">Completed</option>
+        <option value="onhold">On hold</option>
+        <option value="cancelled">Cancelled</option>
+      </select></div>
+    <div class="field"><label>Comment</label>
+      <textarea id="f-comment" rows="3" placeholder="Additional notes..."></textarea></div>
+  </div>
+  <div class="form-footer">
+    <button class="btn-delete" id="btn-delete" onclick="confirmDelete()">Delete</button>
+    <span id="form-status"></span>
+    <button class="btn-save" id="btn-save" onclick="submitForm()">Save to Excel</button>
+  </div>
+</div>
+
+<script>
+/* ── Constants ── */
+const SHEET   = "Audits";
+const HEADERS = ["Company","Audit Name","Date","Auditor","Supplier",
+  "Location","Direct/Indirect","Lead Team","A/RA","CAR/PA/Q","Status","Comment"];
+const MONTHS  = ["January","February","March","April","May","June",
+  "July","August","September","October","November","December"];
+const SL = { planned:"Planned", inprogress:"In progress",
+  completed:"Completed", onhold:"On hold", cancelled:"Cancelled" };
+const SC = {
+  planned:    { bg:"#E6F1FB", bd:"#185FA5", ti:"#0C447C", su:"#185FA5" },
+  inprogress: { bg:"#FAEEDA", bd:"#854F0B", ti:"#633806", su:"#854F0B" },
+  completed:  { bg:"#E1F5EE", bd:"#0F6E56", ti:"#085041", su:"#0F6E56" },
+  onhold:     { bg:"#F1EFE8", bd:"#5F5E5A", ti:"#2C2C2A", su:"#5F5E5A" },
+  cancelled:  { bg:"#FCEBEB", bd:"#A32D2D", ti:"#501313", su:"#A32D2D" }
+};
+
+/* ── State ── */
+let audits = [];
+let curMonth = new Date(); curMonth.setDate(1);
+const TODAY = new Date();
+let formMode = null;   // 'add' | 'edit'
+let editTarget = null; // audit object being edited
+
+/* ── Init ── */
+Office.onReady(() => load());
+
+/* ── Date helpers ── */
+function parseExcelDate(v) {
+  if (typeof v === "number") return new Date(Math.round((v - 25569) * 86400000));
+  return new Date(v);
+}
+function toDateStr(d) {
+  return d.getFullYear() + "-" +
+    String(d.getMonth()+1).padStart(2,"0") + "-" +
+    String(d.getDate()).padStart(2,"0");
+}
+
+/* ── Excel: load ── */
+async function load() {
+  document.getElementById("loading").style.display = "flex";
+  document.getElementById("calendar-view").style.display = "none";
+  try {
+    await Excel.run(async ctx => {
+      let sheet = ctx.workbook.worksheets.getItemOrNullObject(SHEET);
+      await ctx.sync();
+      if (sheet.isNullObject) {
+        sheet = ctx.workbook.worksheets.add(SHEET);
+        sheet.getRange("A1:L1").values = [HEADERS];
+        sheet.visibility = Excel.SheetVisibility.hidden;
+        await ctx.sync();
+        audits = [];
+      } else {
+        const rng = sheet.getUsedRange(true);
+        rng.load("values,rowCount");
+        await ctx.sync();
+        audits = [];
+        if (rng.rowCount > 1) {
+          rng.values.slice(1).forEach((r, i) => {
+            if (!r[0]) return;
+            audits.push({
+              rowIndex: i + 2,
+              company:  String(r[0]  || ""),
+              name:     String(r[1]  || ""),
+              date:     parseExcelDate(r[2]),
+              auditor:  String(r[3]  || "—"),
+              supplier: String(r[4]  || "—"),
+              location: String(r[5]  || "—"),
+              di:       String(r[6]  || "Direct"),
+              team:     String(r[7]  || "—"),
+              ara:      String(r[8]  || "—"),
+              carpaq:   String(r[9]  || "—"),
+              status:   String(r[10] || "planned"),
+              comment:  String(r[11] || "")
+            });
+          });
+        }
+      }
+    });
+  } catch(e) { console.error("Load error:", e); }
+  document.getElementById("loading").style.display = "none";
+  document.getElementById("calendar-view").style.display = "block";
+  render();
+}
+
+/* ── Excel: add row ── */
+async function excelAdd(a, ds) {
+  await Excel.run(async ctx => {
+    let sheet = ctx.workbook.worksheets.getItemOrNullObject(SHEET);
+    await ctx.sync();
+    if (sheet.isNullObject) {
+      sheet = ctx.workbook.worksheets.add(SHEET);
+      sheet.getRange("A1:L1").values = [HEADERS];
+      sheet.visibility = Excel.SheetVisibility.hidden;
+      await ctx.sync();
+    }
+    const used = sheet.getUsedRange(true);
+    used.load("rowCount");
+    await ctx.sync();
+    sheet.getRange(`A${used.rowCount+1}:L${used.rowCount+1}`).values = [[
+      a.company, a.name, ds, a.auditor, a.supplier,
+      a.location, a.di, a.team, a.ara, a.carpaq, a.status, a.comment
+    ]];
+    await ctx.sync();
+  });
+}
+
+/* ── Excel: update row ── */
+async function excelUpdate(a, ds) {
+  await Excel.run(async ctx => {
+    const sheet = ctx.workbook.worksheets.getItem(SHEET);
+    sheet.getRange(`A${a.rowIndex}:L${a.rowIndex}`).values = [[
+      a.company, a.name, ds, a.auditor, a.supplier,
+      a.location, a.di, a.team, a.ara, a.carpaq, a.status, a.comment
+    ]];
+    await ctx.sync();
+  });
+}
+
+/* ── Excel: delete row ── */
+async function excelDelete(rowIndex) {
+  await Excel.run(async ctx => {
+    const sheet = ctx.workbook.worksheets.getItem(SHEET);
+    sheet.getRange(`${rowIndex}:${rowIndex}`).delete(Excel.DeleteShiftDirection.up);
+    await ctx.sync();
+  });
+}
+
+/* ── Calendar render ── */
+function render() {
+  document.getElementById("mlbl").textContent =
+    MONTHS[curMonth.getMonth()] + " " + curMonth.getFullYear();
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+
+  const first = new Date(curMonth.getFullYear(), curMonth.getMonth(), 1);
+  const last  = new Date(curMonth.getFullYear(), curMonth.getMonth()+1, 0);
+  let s = new Date(first);
+  s.setDate(s.getDate() - (first.getDay() === 0 ? 6 : first.getDay()-1));
+  let e = new Date(last);
+  e.setDate(e.getDate() + (last.getDay() === 0 ? 0 : 7-last.getDay()));
+
+  for (let d = new Date(s); d <= e; d.setDate(d.getDate()+1)) {
+    const cell = document.createElement("div");
+    cell.className = "cell" +
+      (d.getMonth() !== curMonth.getMonth() ? " dim" : "") +
+      (d.toDateString() === TODAY.toDateString() ? " now" : "");
+    const dn = document.createElement("div");
+    dn.className = "dnum"; dn.textContent = d.getDate();
+    cell.appendChild(dn);
+    audits
+      .filter(a => a.date.toDateString() === d.toDateString())
+      .forEach(a => {
+        const c = SC[a.status] || SC.planned;
+        const en = document.createElement("div");
+        en.className = "entry";
+        en.style.cssText = `background:${c.bg};border-left-color:${c.bd}`;
+        en.innerHTML =
+          `<div class="co" style="color:${c.ti}">${a.company}</div>` +
+          `<div class="aud" style="color:${c.su}">${a.auditor}</div>`;
+        en.addEventListener("mouseenter", ev => showTip(ev, a));
+        en.addEventListener("mouseleave",  hideTip);
+        en.addEventListener("click",       () => openEdit(a));
+        cell.appendChild(en);
+      });
+    grid.appendChild(cell);
+  }
+}
+
+/* ── Tooltip ── */
+function showTip(ev, a) {
+  const tip = document.getElementById("tip");
+  const c = SC[a.status] || SC.planned;
+  tip.innerHTML =
+    `<div class="tn">${a.name}</div>` +
+    `<span class="tbd" style="background:${c.bg};color:${c.ti}">${SL[a.status]||a.status}</span>` +
+    `<div class="tdv"></div>` +
+    tr("Company",         a.company)  + tr("Supplier",  a.supplier) +
+    tr("Location",        a.location) + tr("Direct/Ind",a.di)       +
+    tr("Date",            a.date.toLocaleDateString("fr-FR")) +
+    tr("Lead team",       a.team)     + tr("A / RA",    a.ara)      +
+    tr("CAR / PA / Q",    a.carpaq)   +
+    (a.comment ? `<div class="tcm">${a.comment}</div>` : "") +
+    `<div class="tip-hint">click to edit</div>`;
+  const wr = document.getElementById("grid").getBoundingClientRect();
+  const er = ev.target.getBoundingClientRect();
+  let top  = er.bottom - wr.top + 2;
+  let left = er.left   - wr.left;
+  if (left + 220 > wr.width - 4) left = wr.width - 224;
+  if (left < 0) left = 0;
+  tip.style.top = top+"px"; tip.style.left = left+"px";
+  tip.style.display = "block";
+}
+function hideTip() { document.getElementById("tip").style.display = "none"; }
+function tr(l, v) {
+  return `<div class="tr"><span class="tl">${l}</span><span class="tv">${v||"—"}</span></div>`;
+}
+
+/* ── Month nav ── */
+function prevMonth() { curMonth.setMonth(curMonth.getMonth()-1); render(); }
+function nextMonth() { curMonth.setMonth(curMonth.getMonth()+1); render(); }
+
+/* ── Form: open add ── */
+function openAdd() {
+  formMode = "add"; editTarget = null;
+  document.getElementById("form-title").textContent = "New audit";
+  document.getElementById("btn-delete").style.display = "none";
+  document.getElementById("form-status").textContent = "";
+  document.getElementById("btn-save").disabled = false;
+  ["f-company","f-name","f-auditor","f-supplier","f-location",
+   "f-team","f-ara","f-carpaq","f-comment"].forEach(id =>
+    document.getElementById(id).value = "");
+  document.getElementById("f-date").value = toDateStr(TODAY);
+  document.getElementById("f-status").value = "planned";
+  document.getElementById("f-di").value = "Direct";
+  hideTip();
+  document.getElementById("form-view").classList.add("open");
+}
+
+/* ── Form: open edit ── */
+function openEdit(a) {
+  formMode = "edit"; editTarget = a;
+  document.getElementById("form-title").textContent = "Edit — " + a.company;
+  document.getElementById("btn-delete").style.display = "inline-block";
+  document.getElementById("form-status").textContent = "";
+  document.getElementById("btn-save").disabled = false;
+  document.getElementById("f-company").value = a.company;
+  document.getElementById("f-name").value    = a.name;
+  document.getElementById("f-date").value    = toDateStr(a.date);
+  document.getElementById("f-auditor").value = a.auditor === "—" ? "" : a.auditor;
+  document.getElementById("f-supplier").value= a.supplier=== "—" ? "" : a.supplier;
+  document.getElementById("f-location").value= a.location=== "—" ? "" : a.location;
+  document.getElementById("f-di").value      = a.di;
+  document.getElementById("f-team").value    = a.team    === "—" ? "" : a.team;
+  document.getElementById("f-ara").value     = a.ara     === "—" ? "" : a.ara;
+  document.getElementById("f-carpaq").value  = a.carpaq  === "—" ? "" : a.carpaq;
+  document.getElementById("f-status").value  = a.status;
+  document.getElementById("f-comment").value = a.comment;
+  hideTip();
+  document.getElementById("form-view").classList.add("open");
+}
+
+/* ── Form: close ── */
+function closeForm() {
+  document.getElementById("form-view").classList.remove("open");
+}
+
+/* ── Form: submit ── */
+async function submitForm() {
+  const company = document.getElementById("f-company").value.trim();
+  const dateVal = document.getElementById("f-date").value;
+  const statusEl = document.getElementById("form-status");
+  const saveBtn  = document.getElementById("btn-save");
+
+  if (!company || !dateVal) {
+    statusEl.className = "status-err";
+    statusEl.textContent = "Company and date are required.";
+    return;
+  }
+
+  const [y, m, d] = dateVal.split("-").map(Number);
+  const audit = {
+    rowIndex: editTarget ? editTarget.rowIndex : null,
+    company,
+    name:     document.getElementById("f-name").value.trim()    || company,
+    date:     new Date(y, m-1, d),
+    auditor:  document.getElementById("f-auditor").value.trim() || "—",
+    supplier: document.getElementById("f-supplier").value.trim()|| "—",
+    location: document.getElementById("f-location").value.trim()|| "—",
+    di:       document.getElementById("f-di").value,
+    team:     document.getElementById("f-team").value.trim()    || "—",
+    ara:      document.getElementById("f-ara").value.trim()     || "—",
+    carpaq:   document.getElementById("f-carpaq").value.trim()  || "—",
+    status:   document.getElementById("f-status").value,
+    comment:  document.getElementById("f-comment").value.trim()
+  };
+
+  saveBtn.disabled = true;
+  statusEl.className = "";
+  statusEl.textContent = "Saving…";
+
+  try {
+    if (formMode === "add") {
+      await excelAdd(audit, dateVal);
+    } else {
+      await excelUpdate(audit, dateVal);
+    }
+    statusEl.className = "status-ok";
+    statusEl.textContent = "✓ Saved";
+    setTimeout(async () => {
+      closeForm();
+      await load();
+    }, 700);
+  } catch(e) {
+    saveBtn.disabled = false;
+    statusEl.className = "status-err";
+    statusEl.textContent = "Error: " + e.message;
+  }
+}
+
+/* ── Form: delete ── */
+async function confirmDelete() {
+  if (!editTarget) return;
+  const statusEl = document.getElementById("form-status");
+  const yes = confirm(`Delete the audit for "${editTarget.company}"?`);
+  if (!yes) return;
+  statusEl.className = "";
+  statusEl.textContent = "Deleting…";
+  try {
+    await excelDelete(editTarget.rowIndex);
+    statusEl.className = "status-ok";
+    statusEl.textContent = "✓ Deleted";
+    setTimeout(async () => {
+      closeForm();
+      await load();
+    }, 700);
+  } catch(e) {
+    statusEl.className = "status-err";
+    statusEl.textContent = "Error: " + e.message;
+  }
+}
+</script>
+</body>
+</html>
